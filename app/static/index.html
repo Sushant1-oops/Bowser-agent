@@ -1,0 +1,75 @@
+<!doctype html><meta charset=utf-8><title>WebPilot</title>
+<style>
+body{font:14px/1.5 system-ui,-apple-system,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;background:#f8f9fa;color:#333}
+h2{color:#1a73e8;margin-bottom:0.5rem}
+textarea{width:100%;height:80px;border:1px solid #dadce0;border-radius:8px;padding:8px;font:inherit;resize:vertical}
+button{background:#1a73e8;color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font:inherit;margin-right:4px}
+button:hover{background:#1557b0}
+button:last-of-type{background:#ea4335}
+button:last-of-type:hover{background:#c5221f}
+pre{background:#fff;border:1px solid #dadce0;border-radius:8px;padding:12px;white-space:pre-wrap;max-height:300px;overflow-y:auto}
+.bad{color:#ea4335;font-size:13px;padding:2px 0}
+.ok{color:#34a853;font-size:13px;padding:2px 0}
+.blocked{color:#f9ab00;font-size:13px;padding:2px 0;font-weight:bold}
+img{max-width:100%;border-radius:8px;margin:8px 0;border:1px solid #dadce0}
+#appr{background:#fef7e0;border:1px solid #f9ab00;padding:12px;margin:8px 0;border-radius:8px}
+#appr button{background:#34a853;margin-right:8px}
+#appr button:last-of-type{background:#ea4335}
+.h{cursor:pointer;padding:4px 8px;margin:2px 0;background:#fff;border-radius:4px;border:1px solid #e8eaed}
+.h:hover{background:#e8f0fe}
+#st{padding:4px 8px;border-radius:4px;font-size:13px}
+.status-running{background:#e8f5e9;color:#1b5e20}
+.status-idle{background:#e8eaed;color:#5f6368}
+.status-failed{background:#fce4ec;color:#b71c1c}
+.status-completed{background:#e8f5e9;color:#1b5e20}
+.status-cancelled{background:#fff3e0;color:#e65100}
+.llm-info{font-size:12px;color:#5f6368;padding:2px 0}
+#log{max-height:400px;overflow-y:auto;background:#fff;border:1px solid #dadce0;border-radius:8px;padding:8px}
+.stats{font-size:12px;color:#5f6368;margin:4px 0}
+h3{color:#5f6368;font-size:16px;margin-top:1.5rem}
+</style>
+<h2>🌐 WebPilot</h2>
+<textarea id=ins placeholder="What should the browser do? e.g., 'Search Google for the latest news about AI'"></textarea>
+<p><button onclick=start()>▶ Start</button> <button onclick=stop()>⬛ Stop</button>
+Status: <b id=st class=status-idle>idle</b> &nbsp; <span id=url style="font-size:12px;color:#5f6368"></span></p>
+<div class=stats id=stats></div>
+<div id=appr hidden>⚠️ Approval needed: <b id=reason></b>
+<button onclick="approve(true)">✓ Approve</button> <button onclick="approve(false)">✗ Deny</button></div>
+<img id=shot hidden>
+<h3>Actions</h3><div id=log></div>
+<h3>Result</h3><pre id=res></pre>
+<h3>History</h3><div id=hist></div>
+<script>
+const $=id=>document.getElementById(id);let tid=null,llmCalls=0,actions=0;
+const J={'Content-Type':'application/json'};
+function line(t,cls){const d=document.createElement('div');d.textContent=t;if(cls)d.className=cls;$('log').appendChild(d);$('log').scrollTop=$('log').scrollHeight}
+function setStatus(s){$('st').textContent=s;$('st').className='status-'+s}
+async function start(){
+  const ins=$('ins').value.trim();if(!ins){alert('Please enter an instruction');return}
+  const r=await fetch('/api/tasks',{method:'POST',headers:J,body:JSON.stringify({instruction:ins})});
+  if(!r.ok){alert((await r.json()).detail);return}
+  tid=(await r.json()).id;$('log').innerHTML='';$('res').textContent='';llmCalls=0;actions=0;
+  $('stats').textContent='';setStatus('running');listen(tid)}
+async function stop(){if(tid)await fetch(`/api/tasks/${tid}/stop`,{method:'POST'})}
+async function approve(a){await fetch(`/api/tasks/${tid}/approve`,{method:'POST',headers:J,body:JSON.stringify({approved:a})});$('appr').hidden=true}
+function listen(id){
+  const ws=new WebSocket(`ws://${location.host}/ws/tasks/${id}`);
+  ws.onmessage=e=>{const ev=JSON.parse(e.data);
+    if(ev.type=='status')setStatus(ev.status);
+    if(ev.type=='observation')$('url').textContent=ev.url;
+    if(ev.type=='plan')line('PLAN: '+ev.steps.map((s,i)=>(i+1)+'. '+s).join('  |  '),'ok');
+    if(ev.type=='screenshot'){$('shot').src=ev.data;$('shot').hidden=false}
+    if(ev.type=='llm'){llmCalls++;$('stats').textContent=`LLM calls: ${llmCalls} | Actions: ${actions} | Last: ${ev.seconds}s (${ev.model})`}
+    if(ev.type=='action'){actions++;$('stats').textContent=`LLM calls: ${llmCalls} | Actions: ${actions}`;
+      const cls=ev.ok?'ok':(ev.summary&&ev.summary.includes('BLOCKED')?'blocked':'bad');
+      line(`#${ev.n} ${ev.tool}(${JSON.stringify(ev.args).slice(0,100)}) → ${ev.summary.slice(0,200)}`,cls)}
+    if(ev.type=='approval_required'){$('reason').textContent=ev.reason;$('appr').hidden=false}
+    if(ev.type=='done'){setStatus(ev.status);$('appr').hidden=true;$('res').textContent=ev.result||ev.error||'';history_()}}}
+async function history_(){
+  const ts=await (await fetch('/api/tasks')).json();$('hist').innerHTML='';
+  for(const t of ts){const d=document.createElement('div');d.className='h';
+    const icon=t.status==='completed'?'✓':t.status==='failed'?'✗':'⋯';
+    d.textContent=`${icon} ${t.id} [${t.status}] ${t.instruction.slice(0,80)}`;
+    d.onclick=()=>{$('res').textContent=t.final_result||t.error||''};$('hist').appendChild(d)}}
+history_();
+</script>
