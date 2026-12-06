@@ -1,8 +1,6 @@
-@"
 .env
 .venv/
 __pycache__/
 *.py[cod]
 *.db
 .playwright-mcp/
-"@ | Out-File -Encoding utf8 .gitignore

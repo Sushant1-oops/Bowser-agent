@@ -60,7 +60,6 @@ class TaskService:
             try:
                 q.put_nowait(ev)
             except Exception:
-                # Queue might be full or closed; skip rather than crash
                 pass
         if ev["type"] == "action":
             try:

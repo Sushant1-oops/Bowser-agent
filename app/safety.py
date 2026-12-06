@@ -1,8 +1,14 @@
 import ipaddress
 import socket
+from functools import lru_cache
 from urllib.parse import urlparse
 
 from . import config
+
+
+@lru_cache(maxsize=256)
+def _resolve_ips(host: str) -> tuple:
+    return tuple(i[4][0] for i in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM))
 
 
 def check_url(url: str) -> None:
@@ -18,11 +24,11 @@ def check_url(url: str) -> None:
     if host.lower() in ("localhost", "metadata.google.internal"):
         raise ValueError(f"Blocked host: {host}")
     try:
-        infos = socket.getaddrinfo(host, None)
+        infos = _resolve_ips(host)
     except socket.gaierror:
         raise ValueError(f"Cannot resolve host: {host}")
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
+    for raw in infos:
+        ip = ipaddress.ip_address(raw)
         if (ip.is_private or ip.is_loopback or ip.is_link_local
                 or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
             raise ValueError(f"Blocked private/internal address: {ip}")

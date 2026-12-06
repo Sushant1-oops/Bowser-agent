@@ -89,7 +89,6 @@ async def ws_task(ws: WebSocket, tid: str):
     except WebSocketDisconnect:
         pass
     except Exception:
-        # Handle any unexpected WebSocket errors gracefully
         pass
     finally:
         svc.unsubscribe(tid, q)

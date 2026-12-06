@@ -62,7 +62,7 @@ function listen(id){
     if(ev.type=='llm'){llmCalls++;$('stats').textContent=`LLM calls: ${llmCalls} | Actions: ${actions} | Last: ${ev.seconds}s (${ev.model})`}
     if(ev.type=='action'){actions++;$('stats').textContent=`LLM calls: ${llmCalls} | Actions: ${actions}`;
       const cls=ev.ok?'ok':(ev.summary&&ev.summary.includes('BLOCKED')?'blocked':'bad');
-      line(`#${ev.n} ${ev.tool}(${JSON.stringify(ev.args).slice(0,100)}) → ${ev.summary.slice(0,200)}`,cls)}
+      line(`#${ev.n} ${ev.tool}(${JSON.stringify(ev.args).slice(0,100)}) → ${ev.summary.slice(0,200)}${ev.secs!=null?` [${ev.secs}s]`:''}`,cls)}
     if(ev.type=='approval_required'){$('reason').textContent=ev.reason;$('appr').hidden=false}
     if(ev.type=='done'){setStatus(ev.status);$('appr').hidden=true;$('res').textContent=ev.result||ev.error||'';history_()}}}
 async function history_(){

@@ -24,8 +24,6 @@ class MCPBrowser:
             args += ["--browser", config.MCP_BROWSER]
         if config.HEADLESS:
             args.append("--headless")
-        # heavy/animated sites (BookMyShow etc.) often need more than the 5s default
-        # for the click actionability check (stable element, no overlay)
         args += ["--timeout-action", str(config.MCP_ACTION_TIMEOUT)]
         params = StdioServerParameters(command=config.MCP_COMMAND, args=args)
         self._stack = AsyncExitStack()
@@ -67,7 +65,6 @@ class MCPBrowser:
             except Exception as e:
                 last_err = e
                 err_str = str(e).lower()
-                # Only retry on transient connection errors, not on tool-level errors
                 if attempt < retries and any(k in err_str for k in
                         ("broken pipe", "connection reset", "eof", "transport",
                          "stream", "closed", "timeout")):
@@ -76,7 +73,7 @@ class MCPBrowser:
                     await asyncio.sleep(0.5)
                     continue
                 raise
-        raise last_err  # should not reach here, but just in case
+        raise last_err
 
     async def close(self):
         if self._stack:
